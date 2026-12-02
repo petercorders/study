@@ -68,8 +68,8 @@
 
     document.getElementById("tiles").innerHTML =
       tile("총 풀이", problems.length, "문제", "푼 날 " + st.activeDays + "일") +
-      tile("현재 연속", st.current, "일", solvedToday ? "오늘 풀었음" : st.current ? "오늘 풀면 " + (st.current + 1) + "일" : "오늘 한 문제로 시작") +
-      tile("최장 연속", st.longest, "일", "") +
+      tile("현재 스트릭", st.current, "일", solvedToday ? "오늘 완료" : st.current ? "오늘 풀면 " + (st.current + 1) + "일" : "오늘 한 문제로 시작") +
+      tile("최장 스트릭", st.longest, "일", "") +
       tile("이번 달", thisMonth, "문제", "다시 풀 문제 " + retry.length + "개");
 
     heatmap(problems, today);
@@ -92,10 +92,10 @@
     var recent = problems.slice().sort(S.byRecent).slice(0, 10);
     document.getElementById("recent").innerHTML = recent.length
       ? recent.map(function (p) { return U.problemRow(p, labels); }).join("")
-      : '<li class="empty">아직 푼 문제가 없다</li>';
+      : '<li class="empty">아직 없음</li>';
     retry.sort(function (a, b) { return a.date.localeCompare(b.date); }); // 오래된 것부터
     document.getElementById("retry").innerHTML = retry.length
       ? retry.map(function (p) { return U.problemRow(p, labels); }).join("")
-      : '<li class="empty">다시 풀 문제가 없다</li>';
+      : '<li class="empty">없음</li>';
   });
 })();

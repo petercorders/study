@@ -28,14 +28,14 @@ python3 scripts/add_problem.py --platform leetcode --id 3 \
 | `--difficulty` | `Unrated` | `Easy` · `Medium` · `Hard` · `Unrated` |
 | `--tags` | 없음 | 쉼표로 구분. `hashtable` → `Hash Table` 처럼 흔한 표기는 맞춰 준다 |
 | `--date` | 오늘 | 푼 날 `YYYY-MM-DD` (잔디 · 연속 일수 기준) |
-| `--status` | `self` | `self` 스스로 풂 · `hint` 힌트 봄 · `retry` 다시 풀기 (`hint` · `retry` 는 대시보드 '다시 풀 문제' 에 나온다) |
+| `--status` | `self` | `self` 혼자 풂 · `hint` 힌트 참고 · `retry` 다시 풀기 (`hint` · `retry` 는 대시보드 '다시 풀 문제' 에 나온다) |
 | `--time` · `--space` | 빈 값 | 내 풀이의 복잡도 |
 | `--language` | 확장자로 | `.py` → `python` 등 |
 
 ## 순서
 
 1. 위 명령으로 폴더를 만든다.
-2. `README.md` 의 `TODO` 를 채운다: 문제 요약 · 내 접근 · 복잡도 · 정답 여부(실제로 돌려 본 케이스) · 엣지 케이스 · 더 나은 풀이(코드) · 배운 점 · 태그.
+2. `README.md` 의 `TODO` 를 짧게 채운다: 문제(한 줄) · 내 풀이(3~4줄) · 복잡도(시간/공간) · 아쉬운 점(2~3개) · 개선 풀이(코드 1개) · 배운 점(1~2줄). 케이스 표처럼 긴 건 `<details>` 로 접는다.
 3. 확인: `python3 scripts/build_site.py --check` (메타 오류면 실패, 남은 `TODO` 는 경고).
 4. 브랜치에 커밋 → PR → main 에 머지되면 GitHub Actions 가 사이트를 다시 만들어 배포한다.
 
@@ -65,7 +65,7 @@ python3 -m http.server -d _site 8000   # http://localhost:8000
 | `time_complexity` · `space_complexity` | | `"O(n)"` |
 | `solution_file` | ✓ | `"solution.py"` |
 
-## 시험
+## 테스트
 
 ```sh
 python3 -m unittest discover -s tests

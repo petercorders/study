@@ -1,4 +1,4 @@
-// 대시보드 통계 시험. 실행: node tests/stats.test.js
+// 대시보드 통계 테스트. 실행: node tests/stats.test.js
 const assert = require("node:assert/strict");
 const S = require("../site/assets/stats.js");
 
