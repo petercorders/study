@@ -1,0 +1,73 @@
+# 매일 풀이 추가하기
+
+## 한 줄 명령
+
+```sh
+python3 scripts/add_problem.py --platform leetcode --id 3 \
+  --url https://leetcode.com/problems/longest-substring-without-repeating-characters/ \
+  --file /path/to/code.py --difficulty Medium --tags "Hash Table,String,Sliding Window" \
+  --date 2026-12-03 --time "O(n·k)" --space "O(k)"
+```
+
+만들어지는 것 — `problems/<platform>/<번호 4자리>-<slug>/`
+
+| 파일 | 내용 |
+|---|---|
+| `solution.<확장자>` | 받은 코드 **그대로** (주석 · 공백 포함, 고치지 않는다) |
+| `meta.json` | 대시보드가 읽는 유일한 데이터 |
+| `README.md` | 분석 뼈대 (`TODO` 자리를 채운다) |
+
+옵션
+
+| 옵션 | 기본값 | 설명 |
+|---|---|---|
+| `--platform` | (필수) | `leetcode` · `programmers` · `boj` · `other` |
+| `--id` | (필수) | 문제 번호. 숫자면 폴더에서 4자리로 채운다 |
+| `--url` · `--file` | (필수) | 문제 링크 · 코드 파일 |
+| `--title` | LeetCode 는 주소에서 | 다른 플랫폼은 필수. `--title-ko` 로 한국어 제목 추가 |
+| `--difficulty` | `Unrated` | `Easy` · `Medium` · `Hard` · `Unrated` |
+| `--tags` | 없음 | 쉼표로 구분. `hashtable` → `Hash Table` 처럼 흔한 표기는 맞춰 준다 |
+| `--date` | 오늘 | 푼 날 `YYYY-MM-DD` (잔디 · 연속 일수 기준) |
+| `--status` | `self` | `self` 스스로 풂 · `hint` 힌트 봄 · `retry` 다시 풀기 (`hint` · `retry` 는 대시보드 '다시 풀 문제' 에 나온다) |
+| `--time` · `--space` | 빈 값 | 내 풀이의 복잡도 |
+| `--language` | 확장자로 | `.py` → `python` 등 |
+
+## 순서
+
+1. 위 명령으로 폴더를 만든다.
+2. `README.md` 의 `TODO` 를 채운다: 문제 요약 · 내 접근 · 복잡도 · 정답 여부(실제로 돌려 본 케이스) · 엣지 케이스 · 더 나은 풀이(코드) · 배운 점 · 태그.
+3. 확인: `python3 scripts/build_site.py --check` (메타 오류면 실패, 남은 `TODO` 는 경고).
+4. 브랜치에 커밋 → PR → main 에 머지되면 GitHub Actions 가 사이트를 다시 만들어 배포한다.
+
+나중에 다시 풀어 상태가 바뀌면 `meta.json` 의 `status` 만 고친다.
+
+## 로컬에서 사이트 보기
+
+```sh
+python3 scripts/build_site.py          # _site/ 생성
+python3 -m http.server -d _site 8000   # http://localhost:8000
+```
+
+## meta.json 필드
+
+| 필드 | 필수 | 예 |
+|---|---|---|
+| `platform` | ✓ | `"leetcode"` (폴더 이름과 같아야 한다) |
+| `id` | ✓ | `"3"` |
+| `title` | ✓ | `"Longest Substring Without Repeating Characters"` |
+| `title_ko` | | `"중복 없는 가장 긴 부분 문자열"` |
+| `url` | ✓ | 문제 링크 |
+| `difficulty` | ✓ | `"Medium"` |
+| `tags` | ✓ | `["Hash Table", "String"]` (빈 목록 가능) |
+| `date` | ✓ | `"2026-12-03"` |
+| `language` | ✓ | `"python"` |
+| `status` | ✓ | `"self"` · `"hint"` · `"retry"` |
+| `time_complexity` · `space_complexity` | | `"O(n)"` |
+| `solution_file` | ✓ | `"solution.py"` |
+
+## 시험
+
+```sh
+python3 -m unittest discover -s tests
+node tests/stats.test.js
+```
