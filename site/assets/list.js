@@ -48,7 +48,7 @@
       });
       document.getElementById("list").innerHTML = rows.length
         ? rows.map(function (p) { return U.problemRow(p, labels); }).join("")
-        : '<li class="empty" style="padding:12px 2px">조건에 맞는 문제가 없다</li>';
+        : '<li class="empty" style="padding:12px 2px">검색 결과 없음</li>';
       document.getElementById("result-count").textContent = rows.length + " / " + problems.length + "문제";
       var next = new URLSearchParams();
       if (q.value.trim()) next.set("q", q.value.trim());

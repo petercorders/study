@@ -1,4 +1,4 @@
-// 대시보드 통계 계산. 브라우저(window.StudyStats)와 Node 시험(require) 둘 다에서 쓴다.
+// 대시보드 통계 계산. 브라우저(window.StudyStats)와 Node 테스트(require) 둘 다에서 쓴다.
 // 날짜는 모두 "YYYY-MM-DD" 문자열 → UTC 자정 기준 일 번호로 바꿔 계산한다(시간대 영향 없음).
 (function (root, factory) {
   if (typeof module === "object" && module.exports) module.exports = factory();

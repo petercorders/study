@@ -25,7 +25,7 @@ ASSETS_DIR = ROOT / "site" / "assets"
 DEFAULT_OUT = ROOT / "_site"
 DEFAULT_REPO = "https://github.com/petercorders/study"
 
-STATUSES = {"self": "스스로 풂", "hint": "힌트 봄", "retry": "다시 풀기"}
+STATUSES = {"self": "혼자 풂", "hint": "힌트 참고", "retry": "다시 풀기"}
 DIFFICULTIES = ["Easy", "Medium", "Hard", "Unrated"]
 PLATFORMS = {"leetcode": "LeetCode", "programmers": "프로그래머스", "boj": "백준", "other": "기타"}
 REQUIRED = ["platform", "id", "title", "url", "difficulty", "tags", "date", "language", "status"]
@@ -166,13 +166,13 @@ def layout(*, title: str, root: str, active: str, body: str, data, scripts: list
   <div class="wrap header-row">
     <a class="brand" href="{root}index.html">알고리즘 스터디</a>
     <nav class="site-nav">{nav_html}</nav>
-    <button class="theme-toggle" type="button" aria-label="테마 바꾸기" title="테마 바꾸기">◐</button>
+    <button class="theme-toggle" type="button" aria-label="다크 모드 전환" title="다크 모드 전환">◐</button>
   </div>
 </header>
 <main class="wrap">
 {body}
 </main>
-<footer class="site-footer wrap">매일 한 문제 · <a href="{DEFAULT_REPO}">GitHub 저장소</a></footer>
+<footer class="site-footer wrap">1일 1문제 · <a href="{DEFAULT_REPO}">GitHub</a></footer>
 <script type="application/json" id="study-data">{json_for_script(data)}</script>
 {local_scripts}
 </body>
@@ -200,10 +200,10 @@ def render_dashboard(problems: list[dict]) -> str:
   <section class="card"><h2>플랫폼별</h2><div class="bars" id="dist-platform"></div></section>
   <section class="card"><h2>상태별</h2><div class="bars" id="dist-status"></div></section>
 </div>
-<section class="card"><h2>알고리즘 유형(태그)별</h2><div class="bars bars-wide" id="dist-tags"></div></section>
+<section class="card"><h2>태그별</h2><div class="bars bars-wide" id="dist-tags"></div></section>
 <div class="grid-2">
   <section class="card"><div class="card-head"><h2>최근 풀이</h2><a href="problems.html">전체 보기</a></div><ul class="plist" id="recent"></ul></section>
-  <section class="card"><div class="card-head"><h2>다시 풀 문제</h2><span class="muted">다시 풀기 · 힌트 봄</span></div><ul class="plist" id="retry"></ul></section>
+  <section class="card"><div class="card-head"><h2>다시 풀 문제</h2><span class="muted">다시 풀기 · 힌트 참고</span></div><ul class="plist" id="retry"></ul></section>
 </div>
 """
     data = {"problems": [list_fields(p) for p in problems], "labels": labels()}
@@ -234,6 +234,14 @@ HLJS_LANG = {"python": "python", "java": "java", "kotlin": "kotlin", "cpp": "cpp
              "rust": "rust", "dart": "dart", "sql": "sql"}
 
 
+def strip_readme_head(readme: str) -> str:
+    """README 의 첫 `## ` 앞(제목 · 링크 줄)은 페이지 머리와 겹쳐서 사이트에서는 뺀다."""
+    if not readme.startswith("# "):
+        return readme
+    i = readme.find("\n## ")
+    return readme[i + 1:] if i != -1 else readme
+
+
 def render_problem(p: dict, repo_url: str) -> str:
     folder = Path(p["_dir"])
     readme = (folder / "README.md").read_text(encoding="utf-8")
@@ -241,12 +249,11 @@ def render_problem(p: dict, repo_url: str) -> str:
     root = "../../../"
     lang = HLJS_LANG.get(p["language"].lower(), "plaintext")
     source_url = f"{repo_url}/tree/main/{p['path']}"
+    readme_body = strip_readme_head(readme)
     badges = [
-        f'<span class="badge">{esc(PLATFORMS[p["platform"]])} {esc(p["id"])}</span>',
         f'<span class="badge diff-{esc(p["difficulty"].lower())}">{esc(p["difficulty"])}</span>',
         f'<span class="badge status-{esc(p["status"])}">{esc(STATUSES[p["status"]])}</span>',
         f'<span class="badge">{esc(p["date"])}</span>',
-        f'<span class="badge">{esc(p["language"])}</span>',
     ]
     if p.get("time_complexity"):
         badges.append(f'<span class="badge">시간 {esc(p["time_complexity"])}</span>')
@@ -262,14 +269,14 @@ def render_problem(p: dict, repo_url: str) -> str:
     {subtitle}
     <div class="badges">{''.join(badges)}</div>
     <div class="tags">{tags}</div>
-    <p class="links"><a href="{esc(p["url"])}" rel="noopener" target="_blank">문제 원문 ↗</a> · <a href="{esc(source_url)}" rel="noopener" target="_blank">GitHub에서 보기 ↗</a></p>
+    <p class="links"><a href="{esc(p["url"])}" rel="noopener" target="_blank">{esc(PLATFORMS[p["platform"]])} ↗</a> · <a href="{esc(source_url)}" rel="noopener" target="_blank">GitHub ↗</a></p>
   </header>
   <section class="card">
-    <h2>내 코드 <span class="muted small">({esc(p["solution_file"])})</span></h2>
+    <h2>내 코드 <span class="muted small">{esc(p["language"])}</span></h2>
     <pre class="code"><code class="language-{lang}">{esc(code)}</code></pre>
   </section>
   <section class="card markdown" id="readme">
-    <pre class="readme-raw">{esc(readme)}</pre>
+    <pre class="readme-raw">{esc(readme_body)}</pre>
   </section>
 </article>
 """
@@ -278,7 +285,7 @@ def render_problem(p: dict, repo_url: str) -> str:
         f'<link rel="stylesheet" href="{CDN["hljs_dark"][0]}" integrity="{CDN["hljs_dark"][1]}" crossorigin="anonymous" id="hljs-dark" disabled>',
         script_tag("marked"), script_tag("purify"), script_tag("hljs"),
     ])
-    data = {"readme": readme, "labels": labels()}
+    data = {"readme": readme_body, "labels": labels()}
     return layout(title=f"{p['id']}. {p['title']} · 알고리즘 스터디", root=root, active="problems",
                   body=body, data=data, scripts=["common.js", "problem.js"], head_extra=head_extra)
 

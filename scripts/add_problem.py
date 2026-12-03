@@ -39,43 +39,34 @@ TAG_ALIASES = {"hashtable": "Hash Table", "hash table": "Hash Table", "hashmap":
 
 README_TEMPLATE = """# {id}. {title}
 
-- 문제: {url}
-- 난이도: {difficulty} · 푼 날: {date} · 언어: {language} · 상태: {status_label}
+[{platform_label}]({url}) · {difficulty} · {date}
 
-## 문제 요약
+## 문제
 
-TODO: 입력 · 출력 · 제약을 두세 줄로.
+TODO: 한 줄 요약.
 
-## 내 접근
+## 내 풀이
 
-TODO: 코드의 생각 흐름(주석 포함)을 풀어서.
+- TODO: 접근 3~4줄.
 
 ## 복잡도
 
-| | 내 풀이 |
-|---|---|
-| 시간 | TODO |
-| 공간 | TODO |
+- 시간: {time}
+- 공간: {space}
 
-## 정답 여부 · 확인한 케이스
+## 아쉬운 점
 
-TODO: 실제로 돌려 본 입력과 결과.
+- TODO
 
-## 엣지 케이스
+## 개선 풀이
 
+```{language}
 TODO
-
-## 더 나은 풀이
-
-TODO: 코드와 함께, 무엇이 왜 나아지는지.
+```
 
 ## 배운 점
 
-TODO
-
-## 태그
-
-{tags_line}
+- TODO
 """
 
 
@@ -126,10 +117,10 @@ def parse_args(argv=None):
     ap.add_argument("--date", default=date.today().isoformat(), help="푼 날 YYYY-MM-DD (기본 오늘)")
     ap.add_argument("--language", help="생략하면 확장자로")
     ap.add_argument("--status", default="self", choices=list(STATUSES),
-                    help="self=스스로 풂, hint=힌트 봄, retry=다시 풀기")
+                    help="self=혼자 풂, hint=힌트 참고, retry=다시 풀기")
     ap.add_argument("--time", dest="time_complexity", default="", help='시간 복잡도 예: "O(n)"')
     ap.add_argument("--space", dest="space_complexity", default="", help='공간 복잡도 예: "O(1)"')
-    ap.add_argument("--root", type=Path, default=ROOT, help=argparse.SUPPRESS)  # 시험용
+    ap.add_argument("--root", type=Path, default=ROOT, help=argparse.SUPPRESS)  # 테스트용
     ap.add_argument("--force", action="store_true", help="이미 있는 폴더를 덮어쓴다")
     return ap.parse_args(argv)
 
@@ -187,9 +178,9 @@ def add_problem(args) -> Path:
     readme = folder / "README.md"
     if not readme.exists() or args.force:
         readme.write_text(README_TEMPLATE.format(
-            id=pid, title=title, url=args.url, difficulty=args.difficulty, date=args.date,
-            language=language, status_label=STATUSES[args.status],
-            tags_line=" ".join(f"`{t}`" for t in tags) or "TODO"), encoding="utf-8")
+            id=pid, title=title, url=args.url, platform_label=PLATFORMS[args.platform],
+            difficulty=args.difficulty, date=args.date, language=language,
+            time=args.time_complexity or "TODO", space=args.space_complexity or "TODO"), encoding="utf-8")
     (folder / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
     errors = validate_meta(meta, folder)

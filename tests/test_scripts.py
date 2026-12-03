@@ -1,4 +1,4 @@
-"""add_problem.py · build_site.py 시험. 실행: python3 -m unittest discover -s tests"""
+"""add_problem.py · build_site.py 테스트. 실행: python3 -m unittest discover -s tests"""
 import json
 import sys
 import tempfile
@@ -38,6 +38,16 @@ class AddProblemTest(unittest.TestCase):
         self.assertEqual(meta["tags"], ["Array", "Hash Table"])  # 별칭 정리 + 중복 제거
         self.assertEqual(meta["status"], "self")
         self.assertIn("TODO", (folder / "README.md").read_text(encoding="utf-8"))
+
+    def test_readme_template_is_short_and_fills_known_values(self):
+        folder = self.run_add("--difficulty", "Easy", "--time", "O(n)")
+        readme = (folder / "README.md").read_text(encoding="utf-8")
+        heads = [l for l in readme.splitlines() if l.startswith("## ")]
+        self.assertEqual(heads, ["## 문제", "## 내 풀이", "## 복잡도", "## 아쉬운 점", "## 개선 풀이", "## 배운 점"])
+        self.assertIn("[LeetCode](https://leetcode.com/problems/two-sum/) · Easy · 2026-12-01", readme)
+        self.assertIn("- 시간: O(n)", readme)
+        self.assertIn("- 공간: TODO", readme)
+        self.assertIn("```python", readme)
 
     def test_title_from_slug_keeps_leetcode_style(self):
         self.assertEqual(add_problem.title_from_slug("longest-substring-without-repeating-characters"),
@@ -100,6 +110,19 @@ class BuildSiteTest(unittest.TestCase):
         data = json.loads((out / "data/problems.json").read_text(encoding="utf-8"))
         self.assertEqual({p["page"] for p in data}, {"p/leetcode/0001-t/", "p/boj/1000-a/"})
         self.assertNotIn("_dir", data[0])  # 로컬 경로가 공개 데이터에 새지 않는다
+
+    def test_problem_page_drops_readme_title_and_link_line(self):
+        d = self.make("leetcode/0001-t")
+        (d / "README.md").write_text("# 1. T\n\n[LeetCode](https://x) · Easy\n\n## 문제\n\n요약\n", encoding="utf-8")
+        out = self.root / "_site"
+        build_site.build(out, "https://github.com/o/r", self.problems)
+        page = (out / "p/leetcode/0001-t/index.html").read_text(encoding="utf-8")
+        data = json.loads(page.split('id="study-data">')[1].split("</script>")[0])
+        self.assertEqual(data["readme"], "## 문제\n\n요약\n")
+        self.assertNotIn("# 1. T", page.split('id="readme"')[1])
+        # 제목 줄이 없으면 그대로 둔다
+        self.assertEqual(build_site.strip_readme_head("## 문제\nx"), "## 문제\nx")
+        self.assertEqual(build_site.strip_readme_head("# 제목만"), "# 제목만")
 
     def test_invalid_meta_fails_with_all_errors(self):
         self.make("leetcode/0001-t", status="done", date="2026-02-30")
