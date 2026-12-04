@@ -1,0 +1,18 @@
+{
+  "platform": "leetcode",
+  "id": "12",
+  "title": "Integer to Roman",
+  "url": "https://leetcode.com/problems/integer-to-roman/",
+  "difficulty": "Medium",
+  "tags": [
+    "Hash Table",
+    "Math",
+    "String"
+  ],
+  "date": "2026-12-05",
+  "language": "python",
+  "status": "self",
+  "time_complexity": "O(1)",
+  "space_complexity": "O(1)",
+  "solution_file": "solution.py"
+}
