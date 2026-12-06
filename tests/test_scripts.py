@@ -43,15 +43,17 @@ class AddProblemTest(unittest.TestCase):
         folder = self.run_add("--difficulty", "Easy", "--time", "O(n)")
         readme = (folder / "README.md").read_text(encoding="utf-8")
         heads = [l for l in readme.splitlines() if l.startswith("## ")]
-        self.assertEqual(heads, ["## 문제", "## 내 풀이", "## 복잡도", "## 아쉬운 점", "## 개선 풀이", "## 배운 점"])
+        self.assertEqual(heads, ["## 문제", "## 생각의 흐름", "## 내 풀이", "## 복잡도", "## 아쉬운 점", "## 개선 풀이", "## 배운 점"])
         self.assertIn("[LeetCode](https://leetcode.com/problems/two-sum/) · Easy · 2026-12-01", readme)
         self.assertIn("- 시간: O(n)", readme)
         self.assertIn("- 공간: TODO", readme)
         self.assertIn("```python", readme)
-        # 개선 풀이 안에 '이렇게 풀었어야' 소단락이 코드보다 먼저 온다
-        better = readme.split("## 개선 풀이", 1)[1].split("## 배운 점", 1)[0]
-        self.assertIn("### 이렇게 풀었어야", better)
-        self.assertLess(better.index("### 이렇게 풀었어야"), better.index("```python"))
+        # 생각의 흐름: 단서(👀) → 생각(💭) → 결정(➡️) 한 쌍과 '내 풀이는' 한 줄
+        flow = readme.split("## 생각의 흐름", 1)[1].split("## 내 풀이", 1)[0]
+        self.assertLess(flow.index("1. 👀"), flow.index("- 💭"))
+        self.assertLess(flow.index("- 💭"), flow.index("- ➡️"))
+        self.assertIn("> 🧭 내 풀이는:", flow)
+        self.assertNotIn("### 이렇게 풀었어야", readme)
 
     def test_title_from_slug_keeps_leetcode_style(self):
         self.assertEqual(add_problem.title_from_slug("longest-substring-without-repeating-characters"),
