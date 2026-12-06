@@ -79,6 +79,12 @@ TODO
 ## 배운 점
 
 - TODO
+
+## 다음에 이 유형 보면
+
+<!-- 한 줄 = `- **유형**: 체크포인트` (1~3개). 유형은 태그 이름 그대로 → 사이트 '유형별 노트' 에 모이고, 같은 유형에 같은 문장이면 한 줄로 합쳐진다. -->
+
+- **{note_type}**: TODO: 같은 유형 다음 문제에서 바로 확인할 것 (문제 문장의 어떤 신호 → 무엇을)
 """
 
 
@@ -192,7 +198,8 @@ def add_problem(args) -> Path:
         readme.write_text(README_TEMPLATE.format(
             id=pid, title=title, url=args.url, platform_label=PLATFORMS[args.platform],
             difficulty=args.difficulty, date=args.date, language=language,
-            time=args.time_complexity or "TODO", space=args.space_complexity or "TODO"), encoding="utf-8")
+            time=args.time_complexity or "TODO", space=args.space_complexity or "TODO",
+            note_type=tags[0] if tags else "유형"), encoding="utf-8")
     (folder / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
     errors = validate_meta(meta, folder)

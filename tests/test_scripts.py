@@ -43,7 +43,8 @@ class AddProblemTest(unittest.TestCase):
         folder = self.run_add("--difficulty", "Easy", "--time", "O(n)")
         readme = (folder / "README.md").read_text(encoding="utf-8")
         heads = [l for l in readme.splitlines() if l.startswith("## ")]
-        self.assertEqual(heads, ["## 문제", "## 생각의 흐름", "## 내 풀이", "## 복잡도", "## 아쉬운 점", "## 개선 풀이", "## 배운 점"])
+        self.assertEqual(heads, ["## 문제", "## 생각의 흐름", "## 내 풀이", "## 복잡도", "## 아쉬운 점", "## 개선 풀이", "## 배운 점",
+                                 "## 다음에 이 유형 보면"])
         self.assertIn("[LeetCode](https://leetcode.com/problems/two-sum/) · Easy · 2026-12-01", readme)
         self.assertIn("- 시간: O(n)", readme)
         self.assertIn("- 공간: TODO", readme)
@@ -54,6 +55,16 @@ class AddProblemTest(unittest.TestCase):
         self.assertLess(flow.index("- 💭"), flow.index("- ➡️"))
         self.assertIn("> 🧭 내 풀이는:", flow)
         self.assertNotIn("### 이렇게 풀었어야", readme)
+
+    def test_readme_template_type_notes_use_first_tag_and_stay_off_site_until_filled(self):
+        folder = self.run_add("--tags", "hashtable,Array")
+        readme = (folder / "README.md").read_text(encoding="utf-8")
+        notes = readme.split("## 다음에 이 유형 보면", 1)[1]
+        self.assertIn("- **Hash Table**: TODO", notes)
+        # 뼈대 줄은 형식은 맞지만(오류 아님) TODO 라 사이트에 모이지 않는다
+        self.assertEqual(build_site.parse_type_notes(readme), ([], []))
+        folder2 = self.run_add("--force", "--tags", "")
+        self.assertIn("- **유형**: TODO", (folder2 / "README.md").read_text(encoding="utf-8"))
 
     def test_title_from_slug_keeps_leetcode_style(self):
         self.assertEqual(add_problem.title_from_slug("longest-substring-without-repeating-characters"),
@@ -117,6 +128,17 @@ class BuildSiteTest(unittest.TestCase):
         self.assertEqual({p["page"] for p in data}, {"p/leetcode/0001-t/", "p/boj/1000-a/"})
         self.assertNotIn("_dir", data[0])  # 로컬 경로가 공개 데이터에 새지 않는다
 
+    def test_page_data_survives_html_comment_and_script_close(self):
+        d = self.make("leetcode/0001-t")
+        (d / "README.md").write_text("## 문제\n\n<!-- 메모 -->\n</script><!--\n", encoding="utf-8")
+        out = self.root / "_site"
+        build_site.build(out, "https://github.com/o/r", self.problems)
+        page = (out / "p/leetcode/0001-t/index.html").read_text(encoding="utf-8")
+        raw = page.split('id="study-data">')[1].split("</script>")[0]
+        self.assertNotIn("<", raw)
+        self.assertNotIn("\\!", raw)  # JSON 에 없는 이스케이프 → 브라우저 JSON.parse 실패
+        self.assertEqual(json.loads(raw)["readme"], "## 문제\n\n<!-- 메모 -->\n</script><!--\n")
+
     def test_problem_page_drops_readme_title_and_link_line(self):
         d = self.make("leetcode/0001-t")
         (d / "README.md").write_text("# 1. T\n\n[LeetCode](https://x) · Easy\n\n## 문제\n\n요약\n", encoding="utf-8")
@@ -153,9 +175,96 @@ class BuildSiteTest(unittest.TestCase):
         self.assertIn("겹친다", str(cm.exception))
 
 
+class TypeNotesTest(unittest.TestCase):
+    README = ("# 1. T\n\n## 문제\n\n- **가짜**: 다른 섹션 줄은 안 모은다\n\n## 다음에 이 유형 보면\n\n"
+              "<!-- 설명 -->\n설명 줄은 무시\n\n- **Hash Table**: `set` 으로 **본 적** 있나\n"
+              "- **Matrix** : 박스 번호 `(r//3, c//3)`\n\n## 뒤 섹션\n\n- **가짜**: 안 모은다\n")
+
+    def test_parses_only_the_section_bullets(self):
+        notes, errors = build_site.parse_type_notes(self.README)
+        self.assertEqual(errors, [])
+        self.assertEqual(notes, [{"type": "Hash Table", "text": "`set` 으로 **본 적** 있나"},
+                                 {"type": "Matrix", "text": "박스 번호 `(r//3, c//3)`"}])
+        self.assertEqual(build_site.parse_type_notes("# 1\n\n## 문제\n"), ([], []))
+
+    def test_malformed_bullet_is_an_error_not_silently_dropped(self):
+        for bad in ["- Hash Table: 굵게 없음", "- **Hash Table** 콜론 없음", "- **Hash Table**:   "]:
+            notes, errors = build_site.parse_type_notes(f"## 다음에 이 유형 보면\n\n{bad}\n")
+            self.assertEqual(notes, [], bad)
+            self.assertEqual(len(errors), 1, bad)
+
+    def collect(self, *problems):
+        ps = []
+        for i, (date, tags, notes) in enumerate(problems, 1):
+            ps.append({"id": str(i), "title": f"T{i}", "page": f"p/leetcode/{i}/", "date": date, "platform": "leetcode",
+                       "tags": tags, "_notes": [{"type": t, "text": x} for t, x in notes]})
+        return build_site.collect_type_notes(ps)
+
+    def test_same_sentence_merges_sources_and_type_spelling_follows_tag(self):
+        types = self.collect(
+            ("2026-12-02", ["Hash Table"], [("hash table", "본 적  있나는 set"), ("Greedy", "큰 것부터")]),
+            ("2026-12-01", ["Hash Table", "Array"], [("Hash Table", "본 적 있나는 set"), ("Hash Table", "키는 튜플로")]),
+        )
+        self.assertEqual([t["name"] for t in types], ["Hash Table", "Greedy"])  # 많은 순
+        ht = types[0]
+        self.assertEqual(ht["anchor"], "hash-table")
+        self.assertTrue(ht["is_tag"])
+        self.assertEqual(ht["problem_count"], 2)
+        self.assertEqual([n["text"] for n in ht["notes"]], ["본 적 있나는 set", "키는 튜플로"])  # 먼저 푼 문제 문장이 남는다
+        self.assertEqual([s["id"] for s in ht["notes"][0]["sources"]], ["2", "1"])
+        self.assertFalse(types[1]["is_tag"])  # 태그가 아닌 패턴 이름도 받는다
+
+    def test_build_writes_types_page_with_source_links_and_escapes(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        d = root / "problems/leetcode/0001-t"
+        d.mkdir(parents=True)
+        (d / "meta.json").write_text(json.dumps({
+            "platform": "leetcode", "id": "1", "title": "T<b>", "url": "https://x", "difficulty": "Easy",
+            "tags": ["Hash Table"], "date": "2026-12-01", "language": "python", "status": "self",
+            "solution_file": "solution.py"}), encoding="utf-8")
+        (d / "solution.py").write_text("pass\n", encoding="utf-8")
+        (d / "README.md").write_text(self.README.replace("본 적", "<script>본 적</script>"), encoding="utf-8")
+        out = root / "_site"
+        build_site.build(out, "https://github.com/o/r", root / "problems")
+        page = (out / "types.html").read_text(encoding="utf-8")
+        self.assertIn('id="hash-table"', page)
+        self.assertIn('<a class="src" href="p/leetcode/0001-t/" title="T&lt;b&gt;">1. T&lt;b&gt;</a>', page)
+        self.assertIn("<code>set</code> 으로 <strong>&lt;script&gt;본 적&lt;/script&gt;</strong> 있나", page)
+        self.assertEqual(page.count("</script>"), page.count("<script"))
+        self.assertNotIn("가짜", page)
+        self.assertIn('href="types.html#hash-table"', (out / "index.html").read_text(encoding="utf-8"))
+        self.assertIn('href="types.html"', (out / "problems.html").read_text(encoding="utf-8"))  # 네비
+        prob = (out / "p/leetcode/0001-t/index.html").read_text(encoding="utf-8")
+        data = json.loads(prob.split('id="study-data">')[1].split("</script>")[0])
+        self.assertEqual(data["type_links"]["Hash Table"], "../../../types.html#hash-table")
+        types = json.loads((out / "data/types.json").read_text(encoding="utf-8"))
+        self.assertEqual({t["name"] for t in types}, {"Hash Table", "Matrix"})
+
+    def test_malformed_bullet_fails_load(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        d = Path(tmp.name) / "problems/leetcode/0001-t"
+        d.mkdir(parents=True)
+        (d / "meta.json").write_text(json.dumps({
+            "platform": "leetcode", "id": "1", "title": "T", "url": "https://x", "difficulty": "Easy",
+            "tags": [], "date": "2026-12-01", "language": "python", "status": "self",
+            "solution_file": "solution.py"}), encoding="utf-8")
+        (d / "solution.py").write_text("pass\n", encoding="utf-8")
+        (d / "README.md").write_text("## 다음에 이 유형 보면\n\n- Hash Table 굵게 없음\n", encoding="utf-8")
+        with self.assertRaises(build_site.MetaError) as cm:
+            build_site.load_problems(Path(tmp.name) / "problems")
+        self.assertIn("0001-t: README.md: '다음에 이 유형 보면' 줄 형식", str(cm.exception))
+
+
 class RepoProblemsTest(unittest.TestCase):
     def test_repo_problems_are_valid(self):
         self.assertGreaterEqual(len(build_site.load_problems()), 1)
+
+    def test_every_repo_problem_has_type_notes(self):
+        for p in build_site.load_problems():
+            self.assertTrue(p["_notes"], f"{p['path']}: '다음에 이 유형 보면' 이 비어 있다")
 
 
 if __name__ == "__main__":

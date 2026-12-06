@@ -9,3 +9,4 @@
 - `site/assets/` — 대시보드 · 목록 · 문제 페이지의 CSS/JS
 
 풀이 목록 · 통계(잔디 · 연속 일수 · 유형별 분포)는 사이트에서 본다.
+유형별로 '다음에 볼 때 유의할 점' 은 [유형별 노트](https://petercorders.github.io/study/types.html) 에 모인다(각 문제 README 의 `## 다음에 이 유형 보면` 에서 자동 수집).

@@ -80,3 +80,9 @@ class Solution:
 
 - 중복 나오면 처음부터가 아니라 중복 다음부터 → 이게 슬라이딩 윈도우.
 - 해시맵 점프 방식은 윈도우 밖의 옛 index 를 걸러야 함(`"abba"`).
+
+## 다음에 이 유형 보면
+
+- **Sliding Window**: "중복 없는 · 연속 구간(substring)" 이면 처음부터 다시 말고 오른쪽을 늘리다 깨지면 left 를 점프
+- **Sliding Window**: 해시맵으로 left 를 점프할 땐 옛 index 가 윈도우 안인지(`>= left`) 확인 — `"abba"` 로 시험
+- **Hash Table**: 루프 안에서 "있나?" 를 계속 물으면 리스트 `in` · `index()` 말고 `set` · `dict` (O(1))
