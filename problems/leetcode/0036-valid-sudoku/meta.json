@@ -1,0 +1,18 @@
+{
+  "platform": "leetcode",
+  "id": "36",
+  "title": "Valid Sudoku",
+  "url": "https://leetcode.com/problems/valid-sudoku/",
+  "difficulty": "Medium",
+  "tags": [
+    "Array",
+    "Hash Table",
+    "Matrix"
+  ],
+  "date": "2026-12-07",
+  "language": "python",
+  "status": "self",
+  "time_complexity": "O(1) (81칸 × 24번 비교)",
+  "space_complexity": "O(1)",
+  "solution_file": "solution.py"
+}

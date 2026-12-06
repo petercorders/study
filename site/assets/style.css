@@ -83,7 +83,7 @@ a:hover { text-decoration: underline; }
 .header-row { display: flex; align-items: center; gap: 16px; min-height: 56px; }
 .brand { font-weight: 700; color: var(--text); }
 .site-nav { display: flex; gap: 4px; flex: 1; }
-.site-nav a { color: var(--text-2); padding: 6px 10px; border-radius: 8px; }
+.site-nav a { color: var(--text-2); padding: 6px 10px; border-radius: 8px; white-space: nowrap; }
 .site-nav a[aria-current="page"] { color: var(--text); background: var(--badge); }
 .theme-toggle { border: 1px solid var(--border); background: transparent; color: var(--text); border-radius: 8px; width: 40px; height: 40px; font-size: 18px; cursor: pointer; }
 .site-footer { color: var(--muted); font-size: 14px; padding-top: 24px; padding-bottom: 32px; }
@@ -184,10 +184,25 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 .markdown .flow > ol > li { margin-bottom: 6px; }
 .markdown .flow blockquote { border-left-color: var(--accent); }
 
+/* 유형별 노트 */
+.lead { margin: -8px 0 16px; font-size: 15px; }
+.type-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.type-index { margin-bottom: 16px; }
+.type-chip { display: inline-flex; align-items: center; gap: 6px; background: var(--badge); color: var(--text-2); border-radius: 999px; padding: 4px 12px; font-size: 14px; }
+.type-chip .num { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.type-card { scroll-margin-top: 72px; }
+.notes { list-style: none; margin: 0; padding: 0; }
+.notes li { display: grid; gap: 2px; padding: 8px 0; border-top: 1px solid var(--border); }
+.notes li:first-child { border-top: 0; padding-top: 0; }
+.notes .note { overflow-wrap: anywhere; }
+.notes .srcs { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 13px; }
+.notes code, .type-card code { background: var(--badge); padding: 1px 5px; border-radius: 4px; font-size: 0.9em; }
+
 @media (max-width: 760px) {
   .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .grid-2, .grid-3 { grid-template-columns: minmax(0, 1fr); }
-  .header-row { gap: 8px; }
+  .header-row { gap: 0 8px; flex-wrap: wrap; justify-content: space-between; padding-top: 8px; }
+  .site-nav { order: 3; flex-basis: 100%; overflow-x: auto; margin: 0 -10px; padding-bottom: 6px; }
   .brand { font-size: 15px; }
   .page-title { font-size: 1.35rem; }
 }

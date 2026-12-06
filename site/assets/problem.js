@@ -13,6 +13,23 @@
     while (wrap.nextSibling && wrap.nextSibling.nodeName !== "H2") wrap.appendChild(wrap.nextSibling);
   }
 
+  // '## 다음에 이 유형 보면' 목록의 **유형** 을 유형별 노트 페이지로 잇는다.
+  function linkTypes(box, links) {
+    if (!links) return;
+    var h = Array.prototype.find.call(box.querySelectorAll("h2"), function (el) { return el.textContent.trim() === "다음에 이 유형 보면"; });
+    if (!h) return;
+    for (var el = h.nextElementSibling; el && el.nodeName !== "H2"; el = el.nextElementSibling) {
+      el.querySelectorAll("li > strong:first-child").forEach(function (s) {
+        var href = links[s.textContent.trim()];
+        if (!href) return;
+        var a = document.createElement("a");
+        a.href = href;
+        s.parentNode.insertBefore(a, s);
+        a.appendChild(s);
+      });
+    }
+  }
+
   window.addEventListener("DOMContentLoaded", function () {
     var data = window.StudyUI.readData();
     var box = document.getElementById("readme");
@@ -20,6 +37,7 @@
       box.innerHTML = window.DOMPurify.sanitize(window.marked.parse(data.readme));
       box.querySelectorAll("a[href^='http']").forEach(function (a) { a.target = "_blank"; a.rel = "noopener"; });
       boxFlow(box);
+      linkTypes(box, data.type_links);
     }
     if (window.hljs) {
       document.querySelectorAll("pre code").forEach(function (el) { window.hljs.highlightElement(el); });

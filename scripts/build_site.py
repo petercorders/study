@@ -31,6 +31,10 @@ PLATFORMS = {"leetcode": "LeetCode", "programmers": "프로그래머스", "boj":
 REQUIRED = ["platform", "id", "title", "url", "difficulty", "tags", "date", "language", "status"]
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
+# README 의 '## 다음에 이 유형 보면' 섹션: 한 줄 = `- **유형**: 체크포인트`
+NOTES_HEAD = "다음에 이 유형 보면"
+NOTE_LINE_RE = re.compile(r"^- \*\*(?P<type>[^*]+?)\*\*\s*[:：]\s*(?P<text>\S.*)$")
+
 # 브라우저 라이브러리 (버전 고정 + SRI)
 CDN = {
     "marked": ("https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js",
@@ -82,6 +86,45 @@ def validate_meta(meta: dict, folder: Path) -> list[str]:
     return errors
 
 
+def readme_section(readme: str, head: str) -> str | None:
+    """`## head` 다음 줄부터 다음 `## ` 앞까지. 없으면 None."""
+    lines = readme.splitlines()
+    for i, line in enumerate(lines):
+        if line.strip() == f"## {head}":
+            body = []
+            for line in lines[i + 1:]:
+                if line.startswith("## "):
+                    break
+                body.append(line)
+            return "\n".join(body)
+    return None
+
+
+def parse_type_notes(readme: str) -> tuple[list[dict], list[str]]:
+    """'다음에 이 유형 보면' 의 `- **유형**: 체크포인트` 줄을 모은다.
+
+    - 형식이 틀린 `- ` 줄은 오류(사이트에서 조용히 빠지지 않게).
+    - TODO 가 남은 줄(뼈대)은 건너뛴다 — 남은 TODO 는 따로 경고한다.
+    - 목록이 아닌 줄(설명 · 주석)은 무시한다.
+    """
+    section = readme_section(readme, NOTES_HEAD)
+    if section is None:
+        return [], []
+    notes, errors = [], []
+    for line in section.splitlines():
+        line = line.rstrip()
+        if not line.startswith("- "):
+            continue
+        m = NOTE_LINE_RE.match(line)
+        if not m:
+            errors.append(f"'{NOTES_HEAD}' 줄 형식은 `- **유형**: 내용` 이어야 한다: {line!r}")
+            continue
+        if "TODO" in line:
+            continue
+        notes.append({"type": m["type"].strip(), "text": m["text"].strip()})
+    return notes, errors
+
+
 def load_problems(problems_dir: Path = PROBLEMS_DIR) -> list[dict]:
     """모든 meta.json 을 읽어 검사한다. 오류가 하나라도 있으면 MetaError."""
     problems, errors = [], []
@@ -97,6 +140,10 @@ def load_problems(problems_dir: Path = PROBLEMS_DIR) -> list[dict]:
         problem_errors = validate_meta(meta, folder)
         if not problem_errors and meta["platform"] != folder.parent.name:
             problem_errors.append(f"platform '{meta['platform']}' 이 폴더 '{folder.parent.name}' 와 다르다")
+        notes = []
+        if not problem_errors:
+            notes, note_errors = parse_type_notes((folder / "README.md").read_text(encoding="utf-8"))
+            problem_errors += [f"README.md: {e}" for e in note_errors]
         errors += [f"{rel}: {e}" for e in problem_errors]
         if problem_errors:
             continue
@@ -111,6 +158,7 @@ def load_problems(problems_dir: Path = PROBLEMS_DIR) -> list[dict]:
         meta["_dir"] = str(folder)
         meta["slug"] = folder.name
         meta["page"] = f"p/{meta['platform']}/{folder.name}/"
+        meta["_notes"] = notes
         problems.append(meta)
     if errors:
         raise MetaError("\n".join(errors))
@@ -126,6 +174,49 @@ def readme_todo_warnings(problems: list[dict]) -> list[str]:
     return out
 
 
+def type_anchor(name: str) -> str:
+    return re.sub(r"[^\w]+", "-", name.lower()).strip("-") or "type"
+
+
+def collect_type_notes(problems: list[dict]) -> list[dict]:
+    """문제별 체크포인트를 유형별로 모은다.
+
+    - 유형 이름은 대소문자 · 공백만 다르면 하나로 본다(태그 표기가 있으면 그 표기).
+    - 같은 유형에 같은 문장(공백 무시)이 다시 나오면 한 줄로 합치고 출처를 늘린다.
+    - 유형 순서: 체크포인트 많은 순 → 이름순. 줄 순서: 먼저 나온(푼 날 이른) 순.
+    """
+    def norm(s: str) -> str:
+        return " ".join(s.split()).lower()
+
+    tag_names = {norm(t): t for p in problems for t in p["tags"]}
+    types: dict[str, dict] = {}
+    for p in sorted(problems, key=lambda p: (p["date"], p["platform"], p["id"])):
+        src = {"id": p["id"], "title": p["title"], "page": p["page"], "date": p["date"]}
+        for n in p.get("_notes", []):
+            key = norm(n["type"])
+            t = types.setdefault(key, {"name": tag_names.get(key, n["type"]), "notes": [], "_by_text": {}})
+            tk = norm(n["text"])
+            if tk in t["_by_text"]:
+                sources = t["_by_text"][tk]["sources"]
+                if all(s["page"] != src["page"] for s in sources):
+                    sources.append(src)
+            else:
+                row = {"text": n["text"], "sources": [src]}
+                t["_by_text"][tk] = row
+                t["notes"].append(row)
+    out = []
+    for key, t in types.items():
+        out.append({
+            "name": t["name"],
+            "anchor": type_anchor(t["name"]),
+            "is_tag": key in tag_names,
+            "problem_count": sum(1 for p in problems if any(norm(x) == key for x in p["tags"])),
+            "notes": t["notes"],
+        })
+    out.sort(key=lambda t: (-len(t["notes"]), t["name"].lower()))
+    return out
+
+
 # ---------------------------------------------------------------- HTML
 
 def esc(s) -> str:
@@ -134,7 +225,21 @@ def esc(s) -> str:
 
 def json_for_script(data) -> str:
     """<script type=application/json> 안에 안전하게 넣는다."""
-    return json.dumps(data, ensure_ascii=False).replace("</", "<\\/").replace("<!--", "<\\!--")
+    # `<` 를 모두 \u003c 로: `</script>` · `<!--` 로 끊기지 않고, JSON.parse 도 그대로 읽는다
+    # (`<\!--` 같은 치환은 JSON 에 없는 이스케이프라 브라우저 JSON.parse 가 실패한다).
+    return json.dumps(data, ensure_ascii=False).replace("<", "\\u003c")
+
+
+def inline_md(text: str) -> str:
+    """체크포인트 한 줄용 최소 마크다운: `코드` · **굵게** 만. 나머지는 이스케이프."""
+    parts = re.split(r"(`[^`]+`)", text)
+    out = []
+    for part in parts:
+        if len(part) >= 2 and part.startswith("`") and part.endswith("`"):
+            out.append(f"<code>{esc(part[1:-1])}</code>")
+        else:
+            out.append(re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", esc(part)))
+    return "".join(out)
 
 
 def script_tag(name: str) -> str:
@@ -143,7 +248,8 @@ def script_tag(name: str) -> str:
 
 
 def layout(*, title: str, root: str, active: str, body: str, data, scripts: list[str], head_extra: str = "") -> str:
-    nav = [("index.html", "dashboard", "대시보드"), ("problems.html", "problems", "문제 목록")]
+    nav = [("index.html", "dashboard", "대시보드"), ("problems.html", "problems", "문제 목록"),
+           ("types.html", "types", "유형별 노트")]
     current = ' aria-current="page"'
     nav_html = "".join(
         f'<a href="{root}{href}"{current if key == active else ""}>{label}</a>'
@@ -186,7 +292,18 @@ def list_fields(p: dict) -> dict:
     return {k: p.get(k) for k in keys if p.get(k) not in (None, "")}
 
 
-def render_dashboard(problems: list[dict]) -> str:
+def render_type_chips(types: list[dict], root: str) -> str:
+    if not types:
+        return '<p class="empty">아직 없음</p>'
+    return "".join(
+        f'<a class="type-chip" href="{root}types.html#{esc(t["anchor"])}">{esc(t["name"])}'
+        f'<span class="num">{len(t["notes"])}</span></a>'
+        for t in types)
+
+
+def render_dashboard(problems: list[dict], types: list[dict] | None = None) -> str:
+    types = collect_type_notes(problems) if types is None else types
+    chips = render_type_chips(types, "")
     body = """
 <h1 class="page-title">대시보드</h1>
 <section class="tiles" id="tiles" aria-label="요약"></section>
@@ -201,11 +318,16 @@ def render_dashboard(problems: list[dict]) -> str:
   <section class="card"><h2>상태별</h2><div class="bars" id="dist-status"></div></section>
 </div>
 <section class="card"><h2>태그별</h2><div class="bars bars-wide" id="dist-tags"></div></section>
+<section class="card">
+  <div class="card-head"><h2>다음에 볼 때 유의할 점</h2><a href="types.html">유형별 노트 →</a></div>
+  <div class="type-chips">__CHIPS__</div>
+</section>
 <div class="grid-2">
   <section class="card"><div class="card-head"><h2>최근 풀이</h2><a href="problems.html">전체 보기</a></div><ul class="plist" id="recent"></ul></section>
   <section class="card"><div class="card-head"><h2>다시 풀 문제</h2><span class="muted">다시 풀기 · 힌트 참고</span></div><ul class="plist" id="retry"></ul></section>
 </div>
 """
+    body = body.replace("__CHIPS__", chips)
     data = {"problems": [list_fields(p) for p in problems], "labels": labels()}
     return layout(title="알고리즘 스터디 대시보드", root="", active="dashboard", body=body,
                   data=data, scripts=["stats.js", "common.js", "dashboard.js"])
@@ -227,6 +349,33 @@ def render_list(problems: list[dict]) -> str:
     data = {"problems": [list_fields(p) for p in problems], "labels": labels()}
     return layout(title="문제 목록 · 알고리즘 스터디", root="", active="problems", body=body,
                   data=data, scripts=["stats.js", "common.js", "list.js"])
+
+
+def render_types(problems: list[dict], types: list[dict] | None = None) -> str:
+    types = collect_type_notes(problems) if types is None else types
+    sections = []
+    for t in types:
+        rows = []
+        for n in t["notes"]:
+            srcs = " ".join(
+                f'<a class="src" href="{esc(s["page"])}" title="{esc(s["title"])}">{esc(s["id"])}. {esc(s["title"])}</a>'
+                for s in n["sources"])
+            rows.append(f'<li><span class="note">{inline_md(n["text"])}</span><span class="srcs">{srcs}</span></li>')
+        more = (f'<a href="problems.html?tag={esc(t["name"])}">문제 {t["problem_count"]}개 →</a>'
+                if t["is_tag"] else '<span class="muted">패턴</span>')
+        sections.append(f"""<section class="card type-card" id="{esc(t["anchor"])}">
+  <div class="card-head"><h2>{esc(t["name"])} <span class="muted small">{len(t["notes"])}개</span></h2>{more}</div>
+  <ul class="notes">{"".join(rows)}</ul>
+</section>""")
+    empty = '<p class="empty">아직 없음 — 문제 README 의 <code>## 다음에 이 유형 보면</code> 에 쓰면 여기 모인다.</p>'
+    body = f"""
+<h1 class="page-title">유형별 노트</h1>
+<p class="muted lead">문제를 풀고 남긴 "다음에 이 유형 보면" 체크포인트. 같은 유형에 같은 문장을 다시 쓰면 한 줄로 합쳐지고 출처가 늘어난다.</p>
+<nav class="type-chips type-index" aria-label="유형 바로가기">{render_type_chips(types, "") if types else ""}</nav>
+{"".join(sections) or empty}
+"""
+    return layout(title="유형별 노트 · 알고리즘 스터디", root="", active="types", body=body,
+                  data={}, scripts=["common.js"])  # 서버에서 다 그린다 (같은 데이터는 data/types.json)
 
 
 HLJS_LANG = {"python": "python", "java": "java", "kotlin": "kotlin", "cpp": "cpp", "c": "c",
@@ -285,7 +434,8 @@ def render_problem(p: dict, repo_url: str) -> str:
         f'<link rel="stylesheet" href="{CDN["hljs_dark"][0]}" integrity="{CDN["hljs_dark"][1]}" crossorigin="anonymous" id="hljs-dark" disabled>',
         script_tag("marked"), script_tag("purify"), script_tag("hljs"),
     ])
-    data = {"readme": readme_body, "labels": labels()}
+    data = {"readme": readme_body, "labels": labels(),
+            "type_links": {n["type"]: f"{root}types.html#{type_anchor(n['type'])}" for n in p.get("_notes", [])}}
     return layout(title=f"{p['id']}. {p['title']} · 알고리즘 스터디", root=root, active="problems",
                   body=body, data=data, scripts=["common.js", "problem.js"], head_extra=head_extra)
 
@@ -303,11 +453,14 @@ def build(out: Path, repo_url: str, problems_dir: Path = PROBLEMS_DIR) -> list[d
     out.mkdir(parents=True)
     shutil.copytree(ASSETS_DIR, out / "assets")
     (out / ".nojekyll").write_text("", encoding="utf-8")
-    (out / "index.html").write_text(render_dashboard(problems), encoding="utf-8")
     (out / "problems.html").write_text(render_list(problems), encoding="utf-8")
+    types = collect_type_notes(problems)
+    (out / "index.html").write_text(render_dashboard(problems, types), encoding="utf-8")
+    (out / "types.html").write_text(render_types(problems, types), encoding="utf-8")
     (out / "data").mkdir()
     (out / "data" / "problems.json").write_text(
         json.dumps([list_fields(p) for p in problems], ensure_ascii=False, indent=2), encoding="utf-8")
+    (out / "data" / "types.json").write_text(json.dumps(types, ensure_ascii=False, indent=2), encoding="utf-8")
     for p in problems:
         page_dir = out / p["page"]
         page_dir.mkdir(parents=True)
