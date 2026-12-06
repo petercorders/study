@@ -48,6 +48,10 @@ class AddProblemTest(unittest.TestCase):
         self.assertIn("- 시간: O(n)", readme)
         self.assertIn("- 공간: TODO", readme)
         self.assertIn("```python", readme)
+        # 개선 풀이 안에 '이렇게 풀었어야' 소단락이 코드보다 먼저 온다
+        better = readme.split("## 개선 풀이", 1)[1].split("## 배운 점", 1)[0]
+        self.assertIn("### 이렇게 풀었어야", better)
+        self.assertLess(better.index("### 이렇게 풀었어야"), better.index("```python"))
 
     def test_title_from_slug_keeps_leetcode_style(self):
         self.assertEqual(add_problem.title_from_slug("longest-substring-without-repeating-characters"),
