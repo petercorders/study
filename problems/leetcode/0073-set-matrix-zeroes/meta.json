@@ -1,0 +1,18 @@
+{
+  "platform": "leetcode",
+  "id": "73",
+  "title": "Set Matrix Zeroes",
+  "url": "https://leetcode.com/problems/set-matrix-zeroes/",
+  "difficulty": "Medium",
+  "tags": [
+    "Array",
+    "Hash Table",
+    "Matrix"
+  ],
+  "date": "2026-12-09",
+  "language": "python",
+  "status": "self",
+  "time_complexity": "O(m·n)",
+  "space_complexity": "O(n)",
+  "solution_file": "solution.py"
+}
