@@ -1,0 +1,19 @@
+{
+  "platform": "leetcode",
+  "id": "49",
+  "title": "Group Anagrams",
+  "url": "https://leetcode.com/problems/group-anagrams/",
+  "difficulty": "Medium",
+  "tags": [
+    "Array",
+    "Hash Table",
+    "String",
+    "Sorting"
+  ],
+  "date": "2026-12-09",
+  "language": "python",
+  "status": "self",
+  "time_complexity": "O(n·k log k)",
+  "space_complexity": "O(n·k)",
+  "solution_file": "solution.py"
+}
