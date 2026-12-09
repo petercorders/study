@@ -1,0 +1,18 @@
+{
+  "platform": "leetcode",
+  "id": "128",
+  "title": "Longest Consecutive Sequence",
+  "url": "https://leetcode.com/problems/longest-consecutive-sequence/",
+  "difficulty": "Medium",
+  "tags": [
+    "Array",
+    "Hash Table",
+    "Union-Find"
+  ],
+  "date": "2026-12-10",
+  "language": "python",
+  "status": "self",
+  "time_complexity": "O(n)",
+  "space_complexity": "O(n)",
+  "solution_file": "solution.py"
+}
