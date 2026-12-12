@@ -52,6 +52,16 @@ python3 scripts/add_problem.py --platform leetcode --id 3 \
 
 나중에 다시 풀어 상태가 바뀌면 `meta.json` 의 `status` 만 고친다.
 
+## 점검 보고서 추가하기
+
+여러 문제를 모아 다시 정리한 보고서는 `reports/<YYYY-MM-DD>-<이름>.json` 하나로 둔다 (예: `reports/2026-12-12-midterm.json` 을 복사해서 고친다).
+빌드가 `reports.html`(최신 순 목록) · `reports/<파일 이름>/`(보고서 페이지)를 만들고, 대시보드에 최신 보고서 카드가 뜬다.
+
+- 필수는 `title` · `date`. 나머지 칸(`period` · `lede` · `facts` · `conclusion` · `progress` · `habits` · `strengths` · `types` · `checklist` · `next` · `footnote`)은 없으면 그 섹션이 빠진다.
+- 글 안에서는 `` `코드` `` · `**굵게**` 와 문제 번호 `[[347]]`(LeetCode) · `[[boj:1000]]` 을 쓸 수 있다. 번호는 사이트의 문제 페이지 링크가 된다.
+- `progress` 한 줄 = `{"problem": "347", "label": "짧은 제목", "topic": "Heap", "percent": 66, "reach": "어디까지 왔나"}` — 난이도 · 날짜는 문제 `meta.json` 에서 가져온다.
+- `problems/` 에 없는 번호 · 틀린 날짜 · 0~100 밖의 `percent` 는 `--check` 가 오류로 막는다.
+
 ## 로컬에서 사이트 보기
 
 ```sh
