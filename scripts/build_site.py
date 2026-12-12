@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""problems/**/meta.json 을 모아 GitHub Pages 용 정적 사이트를 만든다.
+"""problems/**/meta.json 과 reports/*.json 을 모아 GitHub Pages 용 정적 사이트를 만든다.
 
 표준 라이브러리만 쓴다. 마크다운 렌더 · 코드 하이라이트는 브라우저에서
 marked + DOMPurify + highlight.js(버전 고정 CDN)로 한다.
@@ -21,6 +21,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 PROBLEMS_DIR = ROOT / "problems"
+REPORTS_DIR = ROOT / "reports"
 ASSETS_DIR = ROOT / "site" / "assets"
 DEFAULT_OUT = ROOT / "_site"
 DEFAULT_REPO = "https://github.com/petercorders/study"
@@ -249,7 +250,7 @@ def script_tag(name: str) -> str:
 
 def layout(*, title: str, root: str, active: str, body: str, data, scripts: list[str], head_extra: str = "") -> str:
     nav = [("index.html", "dashboard", "대시보드"), ("problems.html", "problems", "문제 목록"),
-           ("types.html", "types", "유형별 노트")]
+           ("types.html", "types", "유형별 노트"), ("reports.html", "reports", "보고서")]
     current = ' aria-current="page"'
     nav_html = "".join(
         f'<a href="{root}{href}"{current if key == active else ""}>{label}</a>'
@@ -301,12 +302,21 @@ def render_type_chips(types: list[dict], root: str) -> str:
         for t in types)
 
 
-def render_dashboard(problems: list[dict], types: list[dict] | None = None) -> str:
+def render_dashboard(problems: list[dict], types: list[dict] | None = None,
+                     reports: list[dict] | None = None) -> str:
     types = collect_type_notes(problems) if types is None else types
     chips = render_type_chips(types, "")
+    latest = ""
+    if reports:
+        r = reports[0]
+        latest = f"""<section class="card report-latest">
+  <div class="card-head"><h2>최신 보고서</h2><a href="reports.html">전체 보고서</a></div>
+  <a class="report-link" href="{esc(r["page"])}"><span class="t">{esc(r["title"])}</span><span class="muted">{esc(r.get("period") or r["date"])} · 보고서 보기 →</span></a>
+</section>"""
     body = """
 <h1 class="page-title">대시보드</h1>
 <section class="tiles" id="tiles" aria-label="요약"></section>
+__LATEST__
 <section class="card">
   <div class="card-head"><h2>잔디</h2><span class="muted" id="heatmap-caption"></span></div>
   <div class="heatmap-scroll" id="heatmap-scroll"><div class="heatmap" id="heatmap" role="img"></div></div>
@@ -327,7 +337,7 @@ def render_dashboard(problems: list[dict], types: list[dict] | None = None) -> s
   <section class="card"><div class="card-head"><h2>다시 풀 문제</h2><span class="muted">다시 풀기 · 힌트 참고</span></div><ul class="plist" id="retry"></ul></section>
 </div>
 """
-    body = body.replace("__CHIPS__", chips)
+    body = body.replace("__CHIPS__", chips).replace("__LATEST__", latest)
     data = {"problems": [list_fields(p) for p in problems], "labels": labels()}
     return layout(title="알고리즘 스터디 대시보드", root="", active="dashboard", body=body,
                   data=data, scripts=["stats.js", "common.js", "dashboard.js"])
@@ -440,14 +450,189 @@ def render_problem(p: dict, repo_url: str) -> str:
                   body=body, data=data, scripts=["common.js", "problem.js"], head_extra=head_extra)
 
 
+# ---------------------------------------------------------------- 보고서 (reports/*.json)
+
+# 보고서 글 안의 문제 번호: [[347]] (기본 플랫폼 leetcode) · [[boj:1000]]
+REPORT_REF_RE = re.compile(r"\[\[(?:(?P<platform>[a-z]+):)?(?P<id>[^\]\s:]+)\]\]")
+REPORT_TEXT_LISTS = ["facts", "strengths", "checklist", "next"]
+
+
+def report_texts(r: dict):
+    """보고서 안의 모든 글(문제 번호를 쓸 수 있는 자리)을 돈다."""
+    for key in ["lede", "conclusion", "progress_note", "next_note", "footnote"]:
+        if isinstance(r.get(key), str):
+            yield r[key]
+    for key in REPORT_TEXT_LISTS:
+        yield from r.get(key, [])
+    for row in r.get("progress", []):
+        yield row.get("reach", "")
+    for h in r.get("habits", []):
+        yield h.get("summary", "")
+        yield from h.get("evidence", [])
+        yield h.get("fix", "")
+    for row in r.get("types", []):
+        yield from (row.get(k, "") for k in ["problems", "state", "next"])
+
+
+def validate_report(r: dict, index: dict) -> list[str]:
+    errors = []
+    for key in ["title", "date"]:
+        if not isinstance(r.get(key), str) or not r[key]:
+            errors.append(f"'{key}' 가 없다")
+    if isinstance(r.get("date"), str):
+        try:
+            if not DATE_RE.match(r["date"]):
+                raise ValueError
+            date.fromisoformat(r["date"])
+        except ValueError:
+            errors.append(f"date '{r['date']}' 는 YYYY-MM-DD 날짜여야 한다")
+    for key in REPORT_TEXT_LISTS:
+        v = r.get(key, [])
+        if not isinstance(v, list) or not all(isinstance(x, str) for x in v):
+            errors.append(f"'{key}' 는 문자열 목록이어야 한다")
+    for i, row in enumerate(r.get("progress", [])):
+        if (row.get("platform", "leetcode"), str(row.get("problem"))) not in index:
+            errors.append(f"progress[{i}]: 문제 '{row.get('problem')}' 가 problems/ 에 없다")
+        pct = row.get("percent")
+        if not isinstance(pct, (int, float)) or not 0 <= pct <= 100:
+            errors.append(f"progress[{i}]: percent 는 0~100 숫자여야 한다")
+    for i, h in enumerate(r.get("habits", [])):
+        if not h.get("title"):
+            errors.append(f"habits[{i}]: 'title' 가 없다")
+    if errors:  # 모양이 틀리면 글을 돌지 않는다
+        return errors
+    for text in report_texts(r):
+        for m in REPORT_REF_RE.finditer(text):
+            if (m["platform"] or "leetcode", m["id"]) not in index:
+                errors.append(f"{m[0]} 가 problems/ 에 없다")
+    return errors
+
+
+def load_reports(problems: list[dict], reports_dir: Path = REPORTS_DIR) -> list[dict]:
+    """reports/*.json 을 읽어 검사한다. 최신(date) 먼저. 오류가 하나라도 있으면 MetaError."""
+    index = {(p["platform"], p["id"]): p for p in problems}
+    reports, errors = [], []
+    for path in sorted(reports_dir.glob("*.json")):
+        rel = path.relative_to(reports_dir.parent).as_posix()
+        try:
+            r = json.loads(path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as e:
+            errors.append(f"{rel}: JSON 오류 {e}")
+            continue
+        if not isinstance(r, dict):
+            errors.append(f"{rel}: 객체여야 한다")
+            continue
+        errors += [f"{rel}: {e}" for e in validate_report(r, index)]
+        r = dict(r, slug=path.stem, page=f"reports/{path.stem}/")
+        reports.append(r)
+    if errors:
+        raise MetaError("\n".join(errors))
+    reports.sort(key=lambda r: (r["date"], r["slug"]), reverse=True)
+    return reports
+
+
+def report_md(text: str, root: str, index: dict) -> str:
+    """inline_md + [[번호]] → 사이트의 문제 페이지 링크."""
+    def link(m):
+        p = index[(m["platform"] or "leetcode", m["id"])]
+        return f'<a class="pref" href="{root}{esc(p["page"])}" title="{esc(p["title"])}">{esc(p["id"])}</a>'
+    return REPORT_REF_RE.sub(link, inline_md(text))
+
+
+def render_report(r: dict, problems: list[dict]) -> str:
+    root = "../../"
+    index = {(p["platform"], p["id"]): p for p in problems}
+    md = lambda t: report_md(t, root, index)  # noqa: E731
+    parts = []
+    if r.get("conclusion"):
+        parts.append(f'<section class="card"><h2>한 줄 결론</h2><p class="report-p">{md(r["conclusion"])}</p></section>')
+    if r.get("progress"):
+        chips = []
+        for row in r["progress"]:
+            p = index.get((row.get("platform", "leetcode"), str(row["problem"])))
+            label = row.get("label") or p["title"]
+            pct = max(0, min(100, row["percent"]))
+            topic = f' · {esc(row["topic"])}' if row.get("topic") else ""
+            chips.append(f"""<li class="rchip">
+  <a class="t" href="{root}{esc(p["page"])}" title="{esc(p["title"])}">{esc(p["id"])}. {esc(label)}</a>
+  <span class="meta"><span class="badge diff-{esc(p["difficulty"].lower())}">{esc(p["difficulty"])}</span>{esc(p["date"][5:].replace("-", "/"))}{topic}</span>
+  <span class="track" role="img" aria-label="도달 {pct}%"><span class="fill" style="width:{pct}%"></span></span>
+  <span class="reach">{md(row.get("reach", ""))}</span>
+</li>""")
+        note = f'<p class="muted small-p">{md(r["progress_note"])}</p>' if r.get("progress_note") else ""
+        parts.append(f'<section class="card"><h2>문제별로 어디까지 왔나</h2>{note}<ul class="rchips">{"".join(chips)}</ul></section>')
+    if r.get("habits"):
+        items = []
+        for h in r["habits"]:
+            summary = f'<p class="report-p">{md(h["summary"])}</p>' if h.get("summary") else ""
+            ev = "".join(f"<li>{md(e)}</li>" for e in h.get("evidence", []))
+            ev = f'<ul class="evidence">{ev}</ul>' if ev else ""
+            fix = f'<p class="fix">{md(h["fix"])}</p>' if h.get("fix") else ""
+            items.append(f'<li class="habit"><h3>{inline_md(h["title"])}</h3>{summary}{ev}{fix}</li>')
+        parts.append(f'<section class="card"><h2>고칠 습관 <span class="muted small">영향 큰 순서</span></h2><ol class="habits">{"".join(items)}</ol></section>')
+    if r.get("strengths"):
+        lis = "".join(f"<li>{md(t)}</li>" for t in r["strengths"])
+        parts.append(f'<section class="card report-good"><h2>잘하고 있는 것</h2><ul class="report-list">{lis}</ul></section>')
+    if r.get("types"):
+        rows = "".join(
+            f'<tr><td>{esc(t.get("type", ""))}</td><td>{md(t.get("problems", ""))}</td>'
+            f'<td>{md(t.get("state", ""))}</td><td>{md(t.get("next", ""))}</td></tr>'
+            for t in r["types"])
+        parts.append(f"""<section class="card"><h2>유형별 현황</h2><div class="table-scroll"><table class="report-table">
+<thead><tr><th>유형</th><th>푼 문제</th><th>상태</th><th>다음에 이 유형 보면</th></tr></thead>
+<tbody>{rows}</tbody></table></div></section>""")
+    if r.get("checklist"):
+        lis = "".join(f"<li>{md(t)}</li>" for t in r["checklist"])
+        parts.append(f'<section class="card"><h2>풀기 전 30초 체크리스트</h2><ol class="report-list">{lis}</ol></section>')
+    if r.get("next"):
+        note = f'<p class="muted small-p">{md(r["next_note"])}</p>' if r.get("next_note") else ""
+        lis = "".join(f"<li>{md(t)}</li>" for t in r["next"])
+        parts.append(f'<section class="card"><h2>다음에 풀면 좋은 문제</h2>{note}<ul class="report-list">{lis}</ul></section>')
+    facts = "".join(f"<span>{md(f)}</span>" for f in r.get("facts", []))
+    body = f"""
+<p class="crumb"><a href="{root}reports.html">← 보고서 목록</a></p>
+<article class="report">
+  <header class="report-head">
+    <p class="eyebrow">{esc(r.get("period") or r["date"])}</p>
+    <h1 class="page-title">{esc(r["title"])}</h1>
+    {f'<p class="lead">{md(r["lede"])}</p>' if r.get("lede") else ""}
+    {f'<div class="report-facts">{facts}</div>' if facts else ""}
+  </header>
+  {"".join(parts)}
+  {f'<p class="muted small-p">{md(r["footnote"])}</p>' if r.get("footnote") else ""}
+</article>
+"""
+    return layout(title=f"{r['title']} · 알고리즘 스터디", root=root, active="reports", body=body,
+                  data={}, scripts=["common.js"])
+
+
+def render_reports_index(reports: list[dict]) -> str:
+    rows = "".join(
+        f'<li><a class="row" href="{esc(r["page"])}"><span class="t">{esc(r["title"])}</span>'
+        f'<span class="date">{esc(r["date"])}</span>'
+        f'<span class="meta">{esc(r.get("period") or "")}</span></a></li>'
+        for r in reports)
+    empty = '<p class="empty">아직 없음 — <code>reports/</code> 에 JSON 을 두면 여기 모인다.</p>'
+    body = f"""
+<h1 class="page-title">보고서</h1>
+<p class="muted lead">여러 문제를 모아 다시 읽고 정리한 점검 보고서. 최신 순.</p>
+{f'<ul class="plist plist-full">{rows}</ul>' if reports else empty}
+"""
+    return layout(title="보고서 · 알고리즘 스터디", root="", active="reports", body=body,
+                  data={}, scripts=["common.js"])
+
+
 def labels() -> dict:
     return {"status": STATUSES, "platform": PLATFORMS, "difficulty": DIFFICULTIES}
 
 
 # ---------------------------------------------------------------- 빌드
 
-def build(out: Path, repo_url: str, problems_dir: Path = PROBLEMS_DIR) -> list[dict]:
+def build(out: Path, repo_url: str, problems_dir: Path = PROBLEMS_DIR,
+          reports_dir: Path | None = None) -> list[dict]:
     problems = load_problems(problems_dir)
+    # 보고서는 problems/ 옆의 reports/ (시험이 임시 폴더로 빌드할 때도 저장소 보고서를 섞지 않게)
+    reports = load_reports(problems, problems_dir.parent / "reports" if reports_dir is None else reports_dir)
     if out.exists():
         shutil.rmtree(out)
     out.mkdir(parents=True)
@@ -455,12 +640,17 @@ def build(out: Path, repo_url: str, problems_dir: Path = PROBLEMS_DIR) -> list[d
     (out / ".nojekyll").write_text("", encoding="utf-8")
     (out / "problems.html").write_text(render_list(problems), encoding="utf-8")
     types = collect_type_notes(problems)
-    (out / "index.html").write_text(render_dashboard(problems, types), encoding="utf-8")
+    (out / "index.html").write_text(render_dashboard(problems, types, reports), encoding="utf-8")
     (out / "types.html").write_text(render_types(problems, types), encoding="utf-8")
     (out / "data").mkdir()
     (out / "data" / "problems.json").write_text(
         json.dumps([list_fields(p) for p in problems], ensure_ascii=False, indent=2), encoding="utf-8")
     (out / "data" / "types.json").write_text(json.dumps(types, ensure_ascii=False, indent=2), encoding="utf-8")
+    (out / "reports.html").write_text(render_reports_index(reports), encoding="utf-8")
+    for r in reports:
+        page_dir = out / r["page"]
+        page_dir.mkdir(parents=True)
+        (page_dir / "index.html").write_text(render_report(r, problems), encoding="utf-8")
     for p in problems:
         page_dir = out / p["page"]
         page_dir.mkdir(parents=True)
@@ -478,6 +668,7 @@ def main(argv=None) -> int:
     try:
         if args.check:
             problems = load_problems()
+            load_reports(problems)
         else:
             problems = build(args.out, repo_url)
     except MetaError as e:

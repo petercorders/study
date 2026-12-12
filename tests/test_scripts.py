@@ -258,9 +258,82 @@ class TypeNotesTest(unittest.TestCase):
         self.assertIn("0001-t: README.md: '다음에 이 유형 보면' 줄 형식", str(cm.exception))
 
 
+class ReportsTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        d = self.root / "problems/leetcode/0347-top-k"
+        d.mkdir(parents=True)
+        (d / "meta.json").write_text(json.dumps({
+            "platform": "leetcode", "id": "347", "title": "Top K", "url": "https://x", "difficulty": "Medium",
+            "tags": ["Heap"], "date": "2026-12-11", "language": "python", "status": "self",
+            "solution_file": "solution.py"}), encoding="utf-8")
+        (d / "solution.py").write_text("pass\n", encoding="utf-8")
+        (d / "README.md").write_text("## 문제\n", encoding="utf-8")
+        self.reports = self.root / "reports"
+        self.reports.mkdir()
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def write(self, name, **r):
+        base = {"title": "점검", "date": "2026-12-12"}
+        base.update(r)
+        (self.reports / name).write_text(json.dumps(base, ensure_ascii=False), encoding="utf-8")
+
+    def test_builds_report_pages_nav_and_dashboard_link(self):
+        self.write("2026-12-01-old.json", title="옛 점검", date="2026-12-01")
+        self.write("2026-12-12-mid.json", period="12-03 ~ 12-11",
+                   progress=[{"problem": "347", "label": "Top K", "percent": 66, "reach": "`sorted` <b>"}],
+                   habits=[{"title": "제약 먼저", "evidence": ["[[347]]: Follow up"], "fix": "**n 최대**"}],
+                   strengths=["[[347]] 빈도"], types=[{"type": "Heap", "problems": "[[347]]"}],
+                   checklist=["하나"], next=["438"])
+        out = self.root / "_site"
+        build_site.build(out, "https://github.com/o/r", self.root / "problems")
+        page = (out / "reports/2026-12-12-mid/index.html").read_text(encoding="utf-8")
+        self.assertIn('<a class="pref" href="../../p/leetcode/0347-top-k/" title="Top K">347</a>: Follow up', page)
+        self.assertIn('href="../../p/leetcode/0347-top-k/" title="Top K">347. Top K</a>', page)  # 칩
+        self.assertIn('style="width:66%"', page)
+        self.assertIn("<code>sorted</code> &lt;b&gt;", page)  # 글은 이스케이프
+        self.assertIn("<strong>n 최대</strong>", page)
+        self.assertNotIn("[[", page)
+        self.assertIn('<a href="../../reports.html" aria-current="page">보고서</a>', page)
+        idx = (out / "reports.html").read_text(encoding="utf-8")
+        self.assertLess(idx.index("reports/2026-12-12-mid/"), idx.index("reports/2026-12-01-old/"))  # 최신 먼저
+        dash = (out / "index.html").read_text(encoding="utf-8")
+        self.assertIn('href="reports/2026-12-12-mid/"', dash.split("최신 보고서")[1])
+        self.assertIn('href="reports.html"', (out / "problems.html").read_text(encoding="utf-8"))  # 네비
+
+    def test_no_reports_dir_still_builds_without_dashboard_card(self):
+        self.reports.rmdir()
+        out = self.root / "_site"
+        build_site.build(out, "https://github.com/o/r", self.root / "problems")
+        self.assertNotIn("최신 보고서", (out / "index.html").read_text(encoding="utf-8"))
+        self.assertIn("아직 없음", (out / "reports.html").read_text(encoding="utf-8"))
+
+    def test_unknown_problem_ref_and_bad_fields_fail(self):
+        self.write("a.json", date="2026-13-01", strengths=["[[9999]] 없음"])
+        self.write("b.json", progress=[{"problem": "1", "percent": 120}], checklist=["[[boj:1]]"])
+        with self.assertRaises(build_site.MetaError) as cm:
+            build_site.build(self.root / "_site", "https://github.com/o/r", self.root / "problems")
+        msg = str(cm.exception)
+        self.assertIn("reports/a.json: date", msg)
+        self.assertIn("reports/b.json: progress[0]: 문제 '1'", msg)
+        self.assertIn("percent", msg)
+        self.write("a.json", strengths=["[[9999]] 없음"])
+        self.write("b.json", checklist=["[[boj:1]]"])
+        with self.assertRaises(build_site.MetaError) as cm:
+            build_site.build(self.root / "_site", "https://github.com/o/r", self.root / "problems")
+        self.assertIn("[[9999]] 가 problems/ 에 없다", str(cm.exception))
+        self.assertIn("[[boj:1]] 가 problems/ 에 없다", str(cm.exception))
+
+
 class RepoProblemsTest(unittest.TestCase):
     def test_repo_problems_are_valid(self):
         self.assertGreaterEqual(len(build_site.load_problems()), 1)
+
+    def test_repo_reports_are_valid(self):
+        self.assertGreaterEqual(len(build_site.load_reports(build_site.load_problems())), 1)
 
     def test_every_repo_problem_has_type_notes(self):
         for p in build_site.load_problems():
