@@ -1,0 +1,19 @@
+{
+  "platform": "leetcode",
+  "id": "2351",
+  "title": "First Letter to Appear Twice",
+  "url": "https://leetcode.com/problems/first-letter-to-appear-twice/",
+  "difficulty": "Easy",
+  "tags": [
+    "Hash Table",
+    "String",
+    "Bit Manipulation",
+    "Counting"
+  ],
+  "date": "2026-12-22",
+  "language": "python",
+  "status": "self",
+  "time_complexity": "O(n)",
+  "space_complexity": "O(1)",
+  "solution_file": "solution.py"
+}
